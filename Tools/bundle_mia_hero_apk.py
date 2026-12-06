@@ -68,6 +68,7 @@ def shell_files() -> list[Path]:
         folder_path = PREVIEW / "assets" / folder
         if folder_path.is_dir():
             files += sorted(folder_path.glob("*"))
+    files += sorted((PREVIEW / "assets" / "mountain").glob("*.png"))
     files.append(PREVIEW / "assets" / "hero" / "mia_hero.png")
     return [path for path in files if path.is_file()]
 
