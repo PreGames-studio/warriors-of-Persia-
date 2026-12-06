@@ -1,4 +1,4 @@
-const CACHE_NAME = 'warriors-of-persia-3d-v29-mia-hero-glow';
+const CACHE_NAME = 'warriors-of-persia-south-mountain-v2';
 const ASSETS = [
   './merchant-signature-items.js',
   ...['jeweler','astrologer','carpet_bazaar','teahouse','district_shop_03','district_shop_04','district_shop_06','district_shop_07','district_shop_08','district_shop_09','district_shop_10','district_shop_11','district_shop_12','district_shop_13','district_shop_14'].map(id=>`./assets/merchants/signature/${id}.png`),
@@ -16,6 +16,13 @@ const ASSETS = [
   './village-theme.css',
   './village-theme.js',
   './world-landscape.js',
+  './west-bank.js',
+  './west-mountain.js',
+  './south-mountain-plan.js',
+  './mountain-geometry.js',
+  ...['Leaf','Trunk','Rock','Bush','Flower','Grass','Bridge'].map(n => `./assets/mountain/${n}01_ALB.png`),
+  './assets/mountain/Flower01_Violet.png',
+  ...['Leaf','Trunk','Rock','Bridge'].map(n => `./assets/mountain/${n}01_NRM.png`),
   './dungeon-floors.js',
   './cave-dungeon.js',
   './camera-look.js',
@@ -35,6 +42,7 @@ const ASSETS = [
   './blacksmith-forge.js',
   './blacksmith-textures.js',
   './lib/three.module.js',
+  './lib/BufferGeometryUtils.js',
   './lib/OrbitControls.js',
   './lib/OBJExporter.js',
   './fonts/Vazirmatn-Regular.ttf',

@@ -1,6 +1,6 @@
-/** The original west bank (-128..-11, -88..88) expanded 10x per axis = 100x area. */
-export const WEST_FIELD = Object.freeze({minX:-1181,maxX:-11,minZ:-880,maxZ:880,originalArea:117*176});
-export const OPEN_WORLD_BOUNDS = Object.freeze({x:1181,z:880,minX:-1181,maxX:1181,minZ:-880,maxZ:880});
+import {WEST_FIELD, SOUTH_MOUNTAIN, inSouthMountain, onSouthBridge} from './south-mountain-plan.js';
+export {WEST_FIELD};
+export const OPEN_WORLD_BOUNDS = Object.freeze({x:1181,z:SOUTH_MOUNTAIN.maxZ,minX:-1181,maxX:1181,minZ:-880,maxZ:SOUTH_MOUNTAIN.maxZ});
 export const WEST_SPAWN = Object.freeze({x:-1120,z:0});
 export const VILLAGE_GATE = Object.freeze({x:-1150,z:0});
 export const SAFE_TRAIL_HALF_WIDTH = 7;
@@ -32,7 +32,7 @@ export function routeDistance(x,z,routes=OPEN_WORLD_ROUTES){
 }
 export const isSafeWestTrail=(x,z)=>x<-7&&routeDistance(x,z)<=SAFE_TRAIL_HALF_WIDTH;
 export function isOpenWorldLand(x,z){
- return (x>=WEST_FIELD.minX&&x<=-7&&Math.abs(z)<=880)||(x>=-7&&x<=1181&&Math.abs(z)<=880);
+ return (x>=WEST_FIELD.minX&&x<=-7&&Math.abs(z)<=880)||(x>=-7&&x<=1181&&Math.abs(z)<=880)||inSouthMountain(x,z)||onSouthBridge(x,z);
 }
 export function slimeCanMove(from,to){
  if(to.x<-1170||to.x>-24||Math.abs(to.z)>868)return false;

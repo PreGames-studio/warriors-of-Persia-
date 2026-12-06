@@ -1,3 +1,6 @@
+import { SOUTH_MOUNTAIN, SOUTH_RAVINE, SOUTH_BRIDGE } from './south-mountain-plan.js';
+import { buildWestMountain } from './west-mountain.js';
+import { createWestBankFeatures, buildWestBankNature } from './west-bank.js';
 import {CAVE,createCave,buildCave} from './cave-dungeon.js';
 import { WEST_FIELD, OPEN_WORLD_BOUNDS, OPEN_WORLD_ROUTES, VILLAGE_GATE, routeDistance, createSlimeSpawns } from './open-world-first.js';
 export const BUSH_CARDS_PER_CLUMP = 50;
@@ -10,6 +13,20 @@ export function combatBounds(zone, tier=1) {
 
 export function combatHeight(zone, tier, x, z) {
   if (zone === 'open_world') {
+    // Match the south bridge deck at both approaches; retain the original
+    // western field height everywhere outside its small approach.
+    const baseHeight=(px,pz)=>{const bank=Math.min(1,Math.max(0,(Math.abs(px)-11)/20));return bank*(.065*px-.075*pz+2.8*Math.sin(px/28)*Math.sin(pz/23));};
+    const deck=baseHeight(SOUTH_BRIDGE.x,SOUTH_RAVINE.minZ);
+    const along=Math.max(0,1-Math.abs(z-SOUTH_BRIDGE.centerZ)/50);
+    const across=Math.max(0,1-Math.abs(x-SOUTH_BRIDGE.x)/14);
+    if (z > SOUTH_RAVINE.minZ && z < SOUTH_RAVINE.maxZ) return deck;
+    if (z >= SOUTH_MOUNTAIN.minZ && x >= SOUTH_MOUNTAIN.minX && x <= SOUTH_MOUNTAIN.maxX) {
+      // Gentle broad hills, with the north edge meeting the bridge level.
+      const t=Math.min(1,(z-SOUTH_MOUNTAIN.minZ)/110);
+      const hill=deck+ t*(7*Math.sin(x/120)*Math.sin((z-SOUTH_MOUNTAIN.minZ)/160)+5*Math.sin(z/85)+.012*(z-SOUTH_MOUNTAIN.minZ));
+      return hill*(1-along*across)+deck*along*across;
+    }
+    if (along && across) return baseHeight(x,z)*(1-along*across)+deck*along*across;
     // Both banks meet the bridge at zero without a step at either end.
     const bank = Math.min(1, Math.max(0, (Math.abs(x) - 11) / 20));
     return bank * (.065 * x - .075 * z + 2.8 * Math.sin(x / 28) * Math.sin(z / 23));
@@ -132,7 +149,8 @@ function createExpandedOpenWorldPlan(){
       bushes.push({x,z,y:combatHeight('open_world',1,x,z),scale:parent.scale*(.72+(n%3)*.1),yaw:angle});
     }
   }
-  return {bounds:OPEN_WORLD_BOUNDS,routes:OPEN_WORLD_ROUTES,portals:[[VILLAGE_GATE.x,VILLAGE_GATE.z],[54,-28],[78,30]],plots:[],trees,rocks,bushes,baseBushCount,walls,slimes,fire:false,landmarks:[
+  const west = createWestBankFeatures(slimes, trees, rocks, (x,z)=>combatHeight('open_world',1,x,z));
+  return {bounds:OPEN_WORLD_BOUNDS,routes:OPEN_WORLD_ROUTES,portals:[[VILLAGE_GATE.x,VILLAGE_GATE.z],[54,-28],[78,30]],plots:[],trees,rocks,bushes,baseBushCount,walls,westWalls:west.walls,westBushes:west.bushes,westBaseBushCount:west.baseBushCount,slimes,fire:false,landmarks:[
     {x:-550,z:770,title:'چشم‌انداز دامنه',symbol:'△'},{x:0,z:0,title:'پل رودخانه',symbol:'≋'}]};
 }
 
@@ -202,6 +220,44 @@ export function buildCombatLandscape(THREE, kit, materials, zone, tier, plan) {
       surface(w,d,-7+w*(ix+.5),-880+d*(iz+.5),ground);
     }
   }else surface(plan.bounds.x * 2 + 4, plan.bounds.z * 2 + 4, 0, 0, ground);
+  if(zone==='open_world') {
+    const m=SOUTH_MOUNTAIN, r=SOUTH_RAVINE, b=SOUTH_BRIDGE;
+    const meadow=kit.materials.ground.clone(); meadow.color.set(0x8bcc59);
+    for(let ix=0;ix<4;ix++) for(let iz=0;iz<6;iz++) {
+      const w=m.width/4,d=m.depth/6;
+      surface(w,d,m.minX+w*(ix+.5),m.minZ+d*(iz+.5),meadow);
+    }
+    // The chasm is visual geometry only; land checks admit only the bridge.
+    // Use the source rock texture and broken profile instead of a flat wall.
+    const deck=height(b.x,b.centerZ), texLoader=new THREE.TextureLoader();
+    const rockMap=texLoader.load('./assets/mountain/Rock01_ALB.png');
+    rockMap.colorSpace=THREE.SRGBColorSpace;rockMap.wrapS=rockMap.wrapT=THREE.RepeatWrapping;
+    const cliff=new THREE.MeshStandardMaterial({map:rockMap,color:0xb8b9b2,roughness:1,side:THREE.DoubleSide});
+    const points=[],uvs=[],indices=[];const segments=120, rows=6;
+    for(let side=0;side<2;side++) {
+      const edge=side?r.maxZ:r.minZ;
+      for(let i=0;i<=segments;i++) {
+        const x=r.minX+(r.maxX-r.minX)*i/segments,top=height(x,edge);
+        for(let j=0;j<=rows;j++) {
+          const t=j/rows, depth=t*(top-(deck-r.depth));
+          // Blend to zero at each rim so the cliff meets the terrain exactly.
+          const jagged=Math.sin(x*.11+j*2.3)*2.2*Math.sin(Math.PI*t);
+          const z=edge+(side?-1:1)*(t*5+jagged);
+          points.push(x,top-depth,z);uvs.push((x-r.minX)/28,t*3);
+        }
+      }
+      const offset=side*(segments+1)*(rows+1);
+      for(let i=0;i<segments;i++)for(let j=0;j<rows;j++){
+        const a=offset+i*(rows+1)+j,c=a+rows+1;
+        indices.push(a,a+1,c,c,a+1,c+1);
+      }
+    }
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(points,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));g.setIndex(indices);g.computeVertexNormals();
+    const cliffMesh=new THREE.Mesh(g,cliff);cliffMesh.receiveShadow=true;root.add(cliffMesh);
+    // A grass floor at the bottom gives the narrow gorge depth and colour.
+    const floor=new THREE.Mesh(new THREE.PlaneGeometry(m.width,r.maxZ-r.minZ),meadow);
+    floor.rotation.x=-Math.PI/2;floor.position.set((m.minX+m.maxX)/2,deck-r.depth,b.centerZ);floor.receiveShadow=true;root.add(floor);
+  }
   // Sloping ribbons share exactly the terrain height; no floating box roads.
   plan.routes.forEach(route => route.slice(1).forEach((b, i) => {
     const a = route[i], length = Math.hypot(b[0] - a[0], b[1] - a[1]), steps = Math.ceil(length / 2);
@@ -226,9 +282,44 @@ export function buildCombatLandscape(THREE, kit, materials, zone, tier, plan) {
     mesh.castShadow = castShadow; mesh.receiveShadow = true; mesh.computeBoundingSphere(); root.add(mesh);
     return mesh;
   }
-  batch(new THREE.DodecahedronGeometry(1.6, 0), plan.fire ? materials.volcanicRock : materials.mountainRock, plan.rocks, .7, .85);
-  batch(new THREE.CylinderGeometry(.18, .3, 3, 6), materials.darkWood, plan.trees, 1.5);
-  batch(new THREE.ConeGeometry(1.7, 6, 7), materials.cypressFoliage, plan.trees, 4.4);
+  const westTrees = zone === 'open_world' ? plan.trees.filter(p=>p.x < -7) : [];
+  const westRocks = zone === 'open_world' ? plan.rocks.filter(p=>p.x < -7) : [];
+  const otherTrees = zone === 'open_world' ? plan.trees.filter(p=>p.x >= -7) : plan.trees;
+  const otherRocks = zone === 'open_world' ? plan.rocks.filter(p=>p.x >= -7) : plan.rocks;
+  batch(new THREE.DodecahedronGeometry(1.6, 0), plan.fire ? materials.volcanicRock : materials.mountainRock, otherRocks, .7, .85);
+  batch(new THREE.CylinderGeometry(.18, .3, 3, 6), materials.darkWood, otherTrees, 1.5);
+  batch(new THREE.ConeGeometry(1.7, 6, 7), materials.cypressFoliage, otherTrees, 4.4);
+  // Keep the original west-bank nature separate from the Mountain biome.
+  if (westTrees.length || westRocks.length) buildWestBankNature(THREE, westTrees, westRocks, batch);
+  if (zone==='open_world') {
+    const m=SOUTH_MOUNTAIN,b=SOUTH_BRIDGE, trees=[],rocks=[],plants={bush:[],flower:[],flowers:[],grass:[]};
+    let seed=79813;const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+    for(let x=m.minX+20;x<m.maxX-20;x+=24)for(let z=m.minZ+18;z<m.maxZ-18;z+=24){
+      const px=x+(rnd()-.5)*14,pz=z+(rnd()-.5)*14;
+      // A generous corridor from the bridge is kept traversable.
+      if(Math.abs(px-b.x)<22 && pz<m.minZ+150) continue;
+      const p={x:px,z:pz,y:height(px,pz),yaw:rnd()*Math.PI*2,scale:.9+rnd()*.45};
+      plants.grass.push(p);
+      if(rnd()<.54)plants.flowers.push({...p,scale:1.2+rnd()*.5});
+      if(rnd()<.18)plants.flower.push(p);
+      if(rnd()<.10)plants.bush.push({...p,scale:1.2});
+      if(rnd()<.19)trees.push({...p,scale:1.2+rnd()*1.7});
+      else if(rnd()<.13)rocks.push({...p,scale:1.6+rnd()*2.5});
+    }
+    // Rock shelves on either side frame the bridge like the reference, with
+    // the central approach deliberately clear of geometry.
+    for(const z of [SOUTH_RAVINE.minZ-4,SOUTH_RAVINE.maxZ+4]) {
+      for(const dx of [-35,-25,-16,16,25,35]) {
+        const x=b.x+dx;
+        rocks.push({x,z,y:height(x,z)-1.0,scale:3.3+Math.abs(dx)*.035,yaw:dx*.1});
+      }
+    }
+    const mountains=[[-1050,m.maxZ-20],[-720,m.maxZ-30],[-300,m.maxZ-25]].map(([x,z],i)=>({x,z,y:height(x,z)-6,scale:2.4+i*.35,yaw:i*.8}));
+    // Source bridge runs along Z; scale 4.15 spans the 36-unit gap with overlap.
+    const bridge={x:b.x,z:b.centerZ,y:height(b.x,b.centerZ)+1.2,scale:4.15,yaw:0};
+    buildWestMountain(THREE,trees,rocks,batch,{plants,landmarks:{bridge,mountains}});
+  }
+
   if (plan.walls && plan.walls.length) {
     // Weathered, flattened slabs rather than spherical masonry boulders.
     // The lumpy outline is generated once and shared by every instance.
@@ -257,10 +348,21 @@ export function buildCombatLandscape(THREE, kit, materials, zone, tier, plan) {
     const stoneMaterial = new THREE.MeshStandardMaterial({color:0x68786a,map:stoneTexture,roughness:1});
     const capMaterial = new THREE.MeshStandardMaterial({color:0x314f35,roughness:1});
     batch(stone, stoneMaterial, plan.walls, 1.05, 1);
+    const westTiles = new Map();
+    (plan.westWalls || []).forEach(p => {
+      const key = `${Math.floor(p.x/120)},${Math.floor(p.z/120)}`;
+      if (!westTiles.has(key)) westTiles.set(key, []);
+      westTiles.get(key).push(p);
+    });
+    for (const items of westTiles.values()) {
+      batch(stone, stoneMaterial, items, 1.05, 1);
+      batch(new THREE.IcosahedronGeometry(1.55,1), capMaterial, items.filter((_,i)=>i%2===0), 1.9, .22);
+    }
     // Moss crowns break the hard stone silhouette and blend into the shrubs.
     batch(new THREE.IcosahedronGeometry(1.55,1), capMaterial, plan.walls.filter((_,i)=>i%2===0), 1.9, .22);
   }
-  if (plan.bushes && plan.bushes.length) {
+  const allBushes = [...(plan.bushes || []), ...(plan.westBushes || [])];
+  if (allBushes.length) {
     // Fifty independently oriented botanical cards are packed into one shared
     // geometry. This multiplies visible bush count without allocating one
     // million Object3Ds or one million instance matrices.
@@ -308,7 +410,7 @@ export function buildCombatLandscape(THREE, kit, materials, zone, tier, plan) {
     // Spatial batches let the renderer cull distant vegetation; all plants
     // remain present rather than reducing density or quality on mobile.
     const tiles=new Map();
-    plan.bushes.forEach((p,i)=>{
+    allBushes.forEach((p,i)=>{
       const key=`${Math.floor(p.x/100)},${Math.floor(p.z/100)}`;
       if(!tiles.has(key)) tiles.set(key,[]);
       tiles.get(key).push({p,i});
